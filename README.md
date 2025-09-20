@@ -2,7 +2,25 @@
 - **Project Proposal:** https://docs.google.com/document/d/1jGBTGhp9q1LW1UyG7WfaMTZnzMOXj7YVdGABN1Pm-FQ/edit?usp=sharing
 
 ## Background Information
-- TODO: I will find some resources and paste them here soon
+
+##### Caching Basics
+- [Performance Metrics](https://www.designgurus.io/course-play/grokking-system-design-fundamentals/doc/cache-performance-metrics)
+    - Just bare bones basics about what makes a cache performant
+    - Worry less about latencies, we can ignore this because all experiments will be simulated
+
+##### Cache Admission
+For all of these links, I would worry less about the details of their proposed design at first, and focus more on the background info discussed revolving around admission algorithms and why they help.
+- [TinyLFU](https://medium.com/@gati.sahu/tinylfu-smarter-cache-admission-for-modern-systems-409328980dd3) - an existing proposed Cache Admission algorithm
+    - It is short, whole thing is worth a skim.
+    - There is also a full publication [here](https://arxiv.org/abs/1512.00727) if you want to read more about their design.
+- [Filter](https://github.com/AlexSutila/CSE575-Group-Project/blob/main/Papers/filter.pdf) - an existing proposed Cache Admission algorithm
+    - Abstract, introduction, section 3.3, and the entirety of section 4 are worth reading.
+- [TinyCache](https://github.com/AlexSutila/CSE575-Group-Project/blob/main/Papers/tiny-cache.pdf) - an existing proposed Cache Admission algorithm
+    - It is also relatively short, but probably a tricker read.
+
+Biggest take-aways should be:
+1. That **cache misses** cause **replacement/eviction algorithms** to run to make room for the new data (we can probably assume LRU for the entirety of this project to keep things simply)
+2. That the data brought into the cache by a **cache miss** might not actually be data worth keeping (hence why we want a binary classifier to decide if the cache should ignore "bad" data)
 
 ## Relevant Libraries
 
@@ -16,14 +34,14 @@ There are three noteworthy repositories:
     - is the official python binding which can be used to run simulations conveniently using Python, using LibCacheSim as a backend
     - it is worth looking at their examples in this codebase, as they are relatively simple and show you how to run basic simulations
     - although this is what we will use to interface with LibCacheSim, it does not have bindings for LibCacheSim's admission algorithms
-3. [LibCacheSim-Python-Fork](https://github.com/AlexSutila/libCacheSim-python)
+3. [LibCacheSim-Python-Fork](https://github.com/AlexSutila/libCacheSim-python) **(MOST IMPORTANT AS OF NOW)**
     - this is literally just a fork of LibCacheSim-Python, but implements bindings allowing us to run simulations with LibCacheSim's existing cache admission algorithms
     - it also includes support for creating custom admission policies, which is what we will need - a custom admission policy is where our inference with the binary classifier will be performed
     - we can use this directly for our project as it adheres to the requirements we need from a Python binding of LibCacheSim
 
 The third repository is the repository which will hold the most significance for our use case
 
-##### Dependencies
+#### Dependencies
 For linux:
 1. cmake
 2. python3
