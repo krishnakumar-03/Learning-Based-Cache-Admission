@@ -19,8 +19,10 @@ def init_hook():
     return AdmissionerStats()
 
 
-# Invocation of our binary classifier will happen here
 def admit_hook(data, request):
+    # Instead of random, call a trained binary classifier here
+    # e.g., features = extract_features(request)
+    #       admit = model.predict(features) == 1
     admit = random.randint(1, 10) == 5
     if admit:
         data.admitted_requests += 1
