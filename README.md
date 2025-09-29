@@ -39,7 +39,7 @@ There are three noteworthy repositories:
     - it also includes support for creating custom admission policies, which is what we will need - a custom admission policy is where our inference with the binary classifier will be performed
     - we can use this directly for our project as it adheres to the requirements we need from a Python binding of LibCacheSim
 
-The third repository is the repository which will hold the most significance for our use case
+The third repository is the repository which will hold the most significance for our use case, the docs can be found here: https://cachemon.github.io/libCacheSim-python/examples/plugins/
 
 #### Dependencies
 For linux:
