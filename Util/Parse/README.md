@@ -38,6 +38,32 @@ timestamp,obj_id,obj_size,next_access_vtime
 1577808001,4343090503933952,4096,1007477
 1577808001,4343090858401792,8192,-1
 1577808001,4343090858409984,4096,13
+
 ```
 
 This may or may not take a long time, it depends on the size of the trace
+
+#### Step 4: Use csv as a pandas DF
+Once the conversion is complete, it can be used as a regular pandas dataframe:
+```
+Python 3.13.7 (main, Aug 15 2025, 12:34:02) [GCC 15.2.1 20250813] on linux
+Type "help", "copyright", "credits" or "license" for more information.
+>>> import pandas as pd
+>>> df = pd.read_csv('dev_395.csv')
+>>> print(df)
+           timestamp            obj_id  obj_size  next_access_vtime
+0         1577808001  4343079560044544      4096                 21
+1         1577808001  4343090503843840     53248             534790
+2         1577808001  4343090503897088      4096             261981
+3         1577808001  4343092013129728      8192            1860613
+4         1577808001  4343092013133824      4096                 56
+...              ...               ...       ...                ...
+11815275  1580486391  4343095379214336      4096                 -1
+11815276  1580486392  4343090492801024     24576                 -1
+11815277  1580486392  4343090492825600      4096                 -1
+11815278  1580486396  4343096983011328      4096                 -1
+11815279  1580486396  4343097088413696     16384                 -1
+
+[11815280 rows x 4 columns]
+>>>
+```
