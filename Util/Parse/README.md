@@ -21,12 +21,23 @@ cache_dataset_oracleGeneral/2020_alibabaBlock/alibabaBlock_395.oracleGeneral.zst
 ```
 
 #### Step 3: Download and convert the trace
-This is done using `convert.py`, and is as simple as passing the key from step 2 and an output csv path:
-- <img width="1514" height="451" alt="image" src="https://github.com/user-attachments/assets/922617c9-d0cf-49f7-9b3c-682bc602f653" />
-
-Here is the command I used so you can `Ctrl+C` + `Ctrl+V` it for convenience:
+This is done using `s3_zst_to_csv.py`, and is as simple as passing the key from step 2 and an output csv path:
 ```bash
-python3 convert.py cache_dataset_oracleGeneral/2020_alibabaBlock/alibabaBlock_395.oracleGeneral.zst dev_395.csv
+python3 s3_zst_to_csv.py cache_dataset_oracleGeneral/2020_alibabaBlock/alibabaBlock_395.oracleGeneral.zst dev_395.csv
+```
+
+The resulting csv will be written to the path you provide and will look something like this:
+```csv
+timestamp,obj_id,obj_size,next_access_vtime
+1577808001,4343079560044544,4096,21
+1577808001,4343090503843840,53248,534790
+1577808001,4343090503897088,4096,261981
+1577808001,4343092013129728,8192,1860613
+1577808001,4343092013133824,4096,56
+1577808001,4343090503901184,32768,1484605
+1577808001,4343090503933952,4096,1007477
+1577808001,4343090858401792,8192,-1
+1577808001,4343090858409984,4096,13
 ```
 
 This may or may not take a long time, it depends on the size of the trace
