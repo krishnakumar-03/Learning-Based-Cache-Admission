@@ -1,5 +1,6 @@
 ## Important Links
 - **Project Proposal:** https://docs.google.com/document/d/1jGBTGhp9q1LW1UyG7WfaMTZnzMOXj7YVdGABN1Pm-FQ/edit?usp=sharing
+- **Brainstorming on Features:** https://docs.google.com/document/d/1oDIsYJ_O0KcOrfOdC89fDHDSuB1i_ul9BOANJazhvLo/edit?usp=sharing
 
 ## Background Information
 
