@@ -4,6 +4,8 @@ import botocore
 import zstandard as zstd
 import struct
 import pandas as pd
+import random
+from typing import Tuple, List
 
 
 def pull_to_dataframe(key, bucket_name="cache-datasets", limit=None):
@@ -51,3 +53,34 @@ def pull_to_dataframe(key, bucket_name="cache-datasets", limit=None):
     columns = ["timestamp", "obj_id", "obj_size", "next_access_vtime"]
     df = pd.DataFrame(rows, columns=columns)
     return df
+
+
+def get_train_test_split(
+    prefix: str,
+    bucket: str = "cache-datasets",
+    test_ratio: float = 0.2,
+    seed: int = 42,
+) -> Tuple[List[str], List[str]]:
+    s3 = boto3.client(
+        "s3",
+        config=botocore.client.Config(signature_version=botocore.UNSIGNED)
+    )
+    paginator = s3.get_paginator('list_objects_v2')
+
+    keys = []
+    for page in paginator.paginate(Bucket=bucket, Prefix=prefix):
+        if 'Contents' in page:
+            keys.extend(obj['Key'] for obj in page['Contents'])
+
+    if not keys:
+        raise ValueError(f"No objects found in s3://{bucket}/{prefix}")
+
+    random.seed(seed)
+    random.shuffle(keys)
+
+    # Compute split point
+    split_idx = int(len(keys) * (1 - test_ratio))
+    train_keys = keys[:split_idx]
+    test_keys = keys[split_idx:]
+
+    return train_keys, test_keys
