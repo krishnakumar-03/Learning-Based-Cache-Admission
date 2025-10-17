@@ -1,56 +1,28 @@
 #!/usr/bin/env python3
+from collections import deque, defaultdict
 import pandas as pd
 import numpy as np
 
-def add_features(df: pd.DataFrame):
+def add_features(df: pd.DataFrame, window_size: int = 1000):
     df["logical_timestamp"] = range(len(df))
 
-
-    '''
-    Exploring temporal locality
-    '''
-
-    # Using the column added above, we can easily compute time since last access
+    ''' Low time since last access to contibutes to temporal locality '''
     df["time_since_last_access"] = df["logical_timestamp"] - df.groupby("obj_id")["logical_timestamp"].shift(1)
 
-    # There are downsides to admitting large objects, by scaling this feature logarithmically than
-    # we can have a feature that raises the costs of larger items less dramatically than linear
-    df["log_obj_size"] = np.log1p(df["obj_size"]) # FEATURE
+    ''' High access frequency also contributes to temporal locality '''
+    access_frequency = np.zeros(len(df), dtype=np.float32)
+    last_indices = defaultdict(deque)
+    for i, obj in enumerate(df["obj_id"].values):
+        dq = last_indices[obj]
+        access_frequency[i] = len(dq) / window_size
+        dq.append(i)
+        if len(dq) > window_size:
+            dq.popleft()
+    df["access_frequency"] = access_frequency
 
 
-    '''
-    Exploring access pattern stability
-    '''
-
-    df["prev_access_1"] = df.groupby("obj_id")["logical_timestamp"].shift(1)
-    df["prev_access_2"] = df.groupby("obj_id")["logical_timestamp"].shift(2)
-    df["prev_access_3"] = df.groupby("obj_id")["logical_timestamp"].shift(3)
-    df["mean_interarrival_time"] = ((df["prev_access_1"] - df["prev_access_2"]) + (df["prev_access_2"] - df["prev_access_3"])) / 2 # FEATURE
-
-
-    '''
-    Exploring spacial locality
-    '''
-
-    bucket_size = (1024 * 256) # 256 KB
-    df["obj_bucket"] = df["obj_id"] & ~(bucket_size - 1)
-
-    # Time since an object in this bucket was last accessed
-    df["time_since_last_bucket_access"] = df["logical_timestamp"] - df.groupby("obj_bucket")["logical_timestamp"].shift(1) # FEATURE
-
-
-    '''
-    Miscilaneous global features
-    '''
-
-    df["steady_state"] = df.index / len(df) # FEATURE
-
-
-def add_labels(df: pd.DataFrame):
-
-    # Time until next access, with respect to logical timestamp
+def add_labels(df: pd.DataFrame, window_size: int = 1000):
     df["time_until_next_access"] = df.groupby("obj_id")["logical_timestamp"].shift(-1) - df["logical_timestamp"]
 
-    # If we want to define our own custom loss criterion, we can take the inverse logarithm to have
-    # an object decays in value the longer it takes to re-accessed it
-    df["reuse_score"] = np.log1p(df["time_until_next_access"])
+    ''' Reused within next K requests '''
+    df["reused_within_k_reqs"] = (df["time_until_next_access"] <= window_size).astype(int)
