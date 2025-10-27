@@ -18,6 +18,36 @@ baselines.
 
 '''
 
+def adapt_size_admissioner(cache_size: int):
+    admissioner = lcs.SizeProbabilisticAdmissioner()
+    return lcs.LRU(admissioner=admissioner,
+                   cache_size=cache_size)
+
+
+def size_prob_admissioner(cache_size: int):
+    admissioner = lcs.SizeProbabilisticAdmissioner()
+    return lcs.LRU(admissioner=admissioner,
+                   cache_size=cache_size)
+
+
+def size_admissioner(cache_size: int):
+    admissioner = lcs.SizeAdmissioner()
+    return lcs.LRU(admissioner=admissioner,
+                   cache_size=cache_size)
+
+
+def prob_admissioner(cache_size: int):
+    admissioner = lcs.ProbAdmissioner()
+    return lcs.LRU(admissioner=admissioner,
+                   cache_size=cache_size)
+
+
+def bloomfilter_admissioner(cache_size: int):
+    admissioner = lcs.BloomFilterAdmissioner()
+    return lcs.LRU(admissioner=admissioner,
+                   cache_size=cache_size)
+
+
 def no_admissioner(cache_size: int):
     return lcs.LRU(cache_size=cache_size)
 
