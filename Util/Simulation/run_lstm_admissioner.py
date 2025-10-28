@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 from collections import defaultdict, deque
+import matplotlib.pyplot as plt
+import pandas as pd
 import numpy as np
 import math
 import sys
@@ -28,12 +30,19 @@ class SimpleLSTM(nn.Module):
 
 
 class AdmissionerStats:
-    def __init__(self, vocab_size, seq_len=32):
+    def __init__(self, vocab_size, seq_len=32, plot_admission=False):
+        self.plot_admission = plot_admission
+
         # Model setup
         self.model = SimpleLSTM(vocab_size=vocab_size, embed_dim=32, hidden=64, num_scalar_features=4)
         self.model.load_state_dict(torch.load("lstm_model.pth", map_location="cpu"))
         self.model.eval()
         print("[Admissioner] Model initialized")
+
+        # For plotting the admission decisions for visual inspection
+        if self.plot_admission:
+            self.visual_obj_ids = list()
+            self.visual_admission = list()
 
         # Parameters
         self.seq_len = seq_len
@@ -107,12 +116,17 @@ class AdmissionerStats:
 
 
 def init_hook():
-    return AdmissionerStats(1810018)
+    # Set plot_admission to True to enable admission plotting
+    return AdmissionerStats(1810018, plot_admission=False)
 
 
 def admit_hook(data, request):
     y_pred = data.predict(request.obj_id, request.obj_size)
-    return y_pred > 0.01
+    admit = y_pred > 0.01
+    if data.plot_admission:
+        data.visual_obj_ids.append(request.obj_id)
+        data.visual_admission.append(admit)
+    return admit
 
 
 def clone_hook():
@@ -124,7 +138,21 @@ def update_hook(data, request, cs):
 
 
 def free_hook(data):
-    pass
+    if not data.plot_admission:
+        return
+
+    df = pd.DataFrame({
+        'Timestamp': list(range(len(data.visual_obj_ids))),
+        'Obj_ID': data.visual_obj_ids,
+        'Admitted': data.visual_admission,
+    })
+    not_admitted = df[df['Admitted'] == False]
+    admitted = df[df['Admitted'] == True]
+
+    plt.figure(figsize=(20, 10))
+    plt.scatter(not_admitted['Timestamp'], not_admitted['Obj_ID'], color='red', s=0.01)
+    plt.scatter(admitted['Timestamp'], admitted['Obj_ID'], color='green', s=0.01)
+    plt.savefig('admission_patterns.png')
 
 
 custom_admissioner = lcs.PluginAdmissioner(
@@ -148,3 +176,4 @@ reader = lcs.TraceReader(
 )
 req_miss_ratio, byte_miss_ratio = cache.process_trace(reader)
 print(f"Request miss ratio: {req_miss_ratio:.4f}, Byte miss ratio: {byte_miss_ratio:.4f}")
+del cache
