@@ -1,24 +1,62 @@
 #!/usr/bin/env python3
 from collections import defaultdict, deque
 import matplotlib.pyplot as plt
+import libcachesim as lcs
+import torch.nn as nn
 import pandas as pd
-import numpy as np
+import torch
 import math
 import sys
 
-''' For usage of model '''
-import torch.nn as nn
-import torch
 
-''' Simulation library '''
-import libcachesim as lcs
+'''
+
+Model Class Definitions
+
+'''
+
+
+class SimpleGRU(nn.Module):
+    def __init__(self,
+                 vocab_size,
+                 embed_dim=32,
+                 hidden=64,
+                 num_scalar_features=4,
+                 dropout=0.2):
+        super(SimpleGRU, self).__init__()
+        self.embed = nn.Embedding(vocab_size + 1,
+                                  embed_dim,
+                                  padding_idx=0)
+        self.gru = nn.GRU(embed_dim + num_scalar_features,
+                          hidden,
+                          num_layers=1,
+                          batch_first=True)
+        self.dropout = nn.Dropout(dropout)
+        self.fc = nn.Linear(hidden, 1)
+
+    def forward(self, obj_seq, scalar_seq):
+        emb = self.embed(obj_seq)
+        x = torch.cat([emb, scalar_seq], dim=-1)
+        out, _ = self.gru(x)
+        last = out[:, -1, :]
+        last = self.dropout(last)
+        return self.fc(last).squeeze(-1)
 
 
 class SimpleLSTM(nn.Module):
-    def __init__(self, vocab_size, embed_dim=32, hidden=64, num_scalar_features=4):
+    def __init__(self,
+                 vocab_size,
+                 embed_dim=32,
+                 hidden=64,
+                 num_scalar_features=4):
         super().__init__()
-        self.embed = nn.Embedding(vocab_size + 1, embed_dim, padding_idx=0)
-        self.lstm = nn.LSTM(embed_dim + num_scalar_features, hidden, num_layers=1, batch_first=True)
+        self.embed = nn.Embedding(vocab_size + 1,
+                                  embed_dim,
+                                  padding_idx=0)
+        self.lstm = nn.LSTM(embed_dim + num_scalar_features,
+                            hidden,
+                            num_layers=1,
+                            batch_first=True)
         self.fc = nn.Linear(hidden, 1)
 
     def forward(self, obj_seq, scalar_seq):
@@ -29,13 +67,24 @@ class SimpleLSTM(nn.Module):
         return self.fc(last).squeeze(-1)
 
 
+'''
+
+Admissioner Metadata Tracking + Feature Generation
+
+'''
+
+
 class AdmissionerStats:
     def __init__(self, vocab_size, seq_len=32, plot_admission=False):
         self.plot_admission = plot_admission
 
         # Model setup
-        self.model = SimpleLSTM(vocab_size=vocab_size, embed_dim=32, hidden=64, num_scalar_features=4)
-        self.model.load_state_dict(torch.load("lstm_model.pth", map_location="cpu"))
+        self.model = SimpleLSTM(vocab_size=vocab_size,
+                                embed_dim=32,
+                                hidden=64,
+                                num_scalar_features=4)
+        self.model.load_state_dict(torch.load("lstm_model.pth",
+                                              map_location="cpu"))
         self.model.eval()
         print("[Admissioner] Model initialized")
 
@@ -50,8 +99,8 @@ class AdmissionerStats:
 
         # Object-specific tracking
         self.timestamp = 0
-        self.last_access_time = {}           # obj_id -> last timestamp
-        self.access_count = defaultdict(int) # obj_id -> number of accesses
+        self.last_access_time = {}            # obj_id -> last timestamp
+        self.access_count = defaultdict(int)  # obj_id -> number of accesses
         self.total_accesses = 0
 
         # Rolling sequences (for each object)
@@ -88,16 +137,14 @@ class AdmissionerStats:
         tsl_norm = self._log_norm(time_since_last, 10.0)
         freq_norm = min(freq, 1.0)
 
-        scalar_vec = [delta_t_norm, size_norm, tsl_norm, freq_norm]
-
         # Append to object’s sequence buffers
-        self.obj_seq[obj_id].append(obj_id % self.vocab_size)  # map to vocab range
+        scalar_vec = [delta_t_norm, size_norm, tsl_norm, freq_norm]
+        self.obj_seq[obj_id].append(obj_id % self.vocab_size)
         self.scalar_seq[obj_id].append(scalar_vec)
 
         # Pad sequences to seq_len
         obj_ids = list(self.obj_seq[obj_id])
         scalars = list(self.scalar_seq[obj_id])
-
         pad_len = self.seq_len - len(obj_ids)
         if pad_len > 0:
             obj_ids = [0] * pad_len + obj_ids
@@ -108,11 +155,19 @@ class AdmissionerStats:
         scalar_seq_t = torch.tensor([scalars], dtype=torch.float32)
         return obj_seq_t, scalar_seq_t
 
+    # Model inference of 'reuse_score'
     def predict(self, obj_id, obj_size):
         obj_seq_t, scalar_seq_t = self._build_features(obj_id, obj_size)
         with torch.no_grad():
             y_pred = self.model(obj_seq_t, scalar_seq_t).item()
         return y_pred
+
+
+'''
+
+PluginAdmissioner Hook Functions
+
+'''
 
 
 def init_hook():
@@ -150,10 +205,22 @@ def free_hook(data):
     admitted = df[df['Admitted'] == True]
 
     plt.figure(figsize=(20, 10))
-    plt.scatter(not_admitted['Timestamp'], not_admitted['Obj_ID'], color='red', s=0.01)
-    plt.scatter(admitted['Timestamp'], admitted['Obj_ID'], color='green', s=0.01)
+    plt.scatter(not_admitted['Timestamp'],
+                not_admitted['Obj_ID'],
+                color='red',
+                s=0.01)
+    plt.scatter(admitted['Timestamp'],
+                admitted['Obj_ID'],
+                color='green',
+                s=0.01)
     plt.savefig('admission_patterns.png')
 
+
+'''
+
+Simulation Configuration
+
+'''
 
 custom_admissioner = lcs.PluginAdmissioner(
     "TestModel",
