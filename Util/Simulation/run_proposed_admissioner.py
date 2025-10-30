@@ -77,6 +77,7 @@ Admissioner Metadata Tracking + Feature Generation
 
 
 class AdmissionerStats:
+
     def __init__(self,
                  vocab_size,
                  seq_len=32,
@@ -86,24 +87,20 @@ class AdmissionerStats:
 
         # Model setup
         if backend == 'lstm':
-            self.model = SimpleLSTM(vocab_size=vocab_size,
-                                    embed_dim=32,
-                                    hidden=64,
-                                    num_scalar_features=4)
-            self.model.load_state_dict(torch.load("lstm_model.pth",
-                                                  map_location="cpu"))
+            self.model = self._make_lstm(vocab_size)
+            self.model.eval()
         elif backend == 'gru':
-            self.model = SimpleGRU(vocab_size=vocab_size,
-                                   embed_dim=32,
-                                   hidden=64,
-                                   num_scalar_features=4)
-            self.model.load_state_dict(torch.load("gru_model.pth",
-                                                  map_location="cpu"))
-
-        else:
-            # Model not implemented
+            self.model = self._make_gru(vocab_size)
+            self.model.eval()
+        elif backend == 'ensemble':
+            self.weak_models = [
+                self._make_lstm(vocab_size),
+                self._make_gru(vocab_size),
+            ]
+            for model in self.weak_models:
+                model.eval()
+        else:  # Model not implemented
             assert False
-        self.model.eval()
 
         # For plotting the admission decisions for visual inspection
         if self.plot_admission:
@@ -123,6 +120,24 @@ class AdmissionerStats:
         # Rolling sequences (for each object)
         self.obj_seq = defaultdict(lambda: deque(maxlen=self.seq_len))
         self.scalar_seq = defaultdict(lambda: deque(maxlen=self.seq_len))
+
+    def _make_lstm(self, vocab_size):
+        model = SimpleLSTM(vocab_size=vocab_size,
+                           embed_dim=32,
+                           hidden=64,
+                           num_scalar_features=4)
+        model.load_state_dict(torch.load("lstm_model.pth",
+                                         map_location="cpu"))
+        return model
+
+    def _make_gru(self, vocab_size):
+        model = SimpleGRU(vocab_size=vocab_size,
+                          embed_dim=32,
+                          hidden=64,
+                          num_scalar_features=4)
+        model.load_state_dict(torch.load("gru_model.pth",
+                                         map_location="cpu"))
+        return model
 
     def _log_norm(self, x, scale):
         return math.log1p(x) / scale
@@ -175,9 +190,21 @@ class AdmissionerStats:
     # Model inference of 'reuse_score'
     def predict(self, obj_id, obj_size):
         obj_seq_t, scalar_seq_t = self._build_features(obj_id, obj_size)
-        with torch.no_grad():
-            y_pred = self.model(obj_seq_t, scalar_seq_t).item()
-        return y_pred
+        if hasattr(self, 'model'):
+            with torch.no_grad():
+                y_pred = self.model(obj_seq_t, scalar_seq_t).item()
+            return y_pred > 0.01  # TODO: Configurable threshold
+
+        # Ensemble methods
+        vote_yes_count = 0
+        for model in self.weak_models:
+            with torch.no_grad():
+                y_pred = model(obj_seq_t, scalar_seq_t).item()
+            if y_pred > 0.01:  # TODO: Configurable threshold
+                vote_yes_count = vote_yes_count + 1
+
+        # Majority vote scheme, never admit when tie
+        return vote_yes_count / len(self.weak_models) > 0.5
 
 
 '''
@@ -193,8 +220,7 @@ def init_hook():
 
 
 def admit_hook(data, request):
-    y_pred = data.predict(request.obj_id, request.obj_size)
-    admit = y_pred > 0.01
+    admit = data.predict(request.obj_id, request.obj_size)
     if data.plot_admission:
         data.visual_obj_ids.append(request.obj_id)
         data.visual_admission.append(admit)
