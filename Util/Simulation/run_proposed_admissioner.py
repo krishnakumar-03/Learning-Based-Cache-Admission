@@ -17,6 +17,7 @@ Model Class Definitions
 
 
 class SimpleGRU(nn.Module):
+
     def __init__(self,
                  vocab_size,
                  embed_dim=32,
@@ -44,6 +45,7 @@ class SimpleGRU(nn.Module):
 
 
 class SimpleLSTM(nn.Module):
+
     def __init__(self,
                  vocab_size,
                  embed_dim=32,
@@ -75,18 +77,33 @@ Admissioner Metadata Tracking + Feature Generation
 
 
 class AdmissionerStats:
-    def __init__(self, vocab_size, seq_len=32, plot_admission=False):
+    def __init__(self,
+                 vocab_size,
+                 seq_len=32,
+                 plot_admission=False,
+                 backend='lstm'):
         self.plot_admission = plot_admission
 
         # Model setup
-        self.model = SimpleLSTM(vocab_size=vocab_size,
-                                embed_dim=32,
-                                hidden=64,
-                                num_scalar_features=4)
-        self.model.load_state_dict(torch.load("lstm_model.pth",
-                                              map_location="cpu"))
+        if backend == 'lstm':
+            self.model = SimpleLSTM(vocab_size=vocab_size,
+                                    embed_dim=32,
+                                    hidden=64,
+                                    num_scalar_features=4)
+            self.model.load_state_dict(torch.load("lstm_model.pth",
+                                                  map_location="cpu"))
+        elif backend == 'gru':
+            self.model = SimpleGRU(vocab_size=vocab_size,
+                                   embed_dim=32,
+                                   hidden=64,
+                                   num_scalar_features=4)
+            self.model.load_state_dict(torch.load("gru_model.pth",
+                                                  map_location="cpu"))
+
+        else:
+            # Model not implemented
+            assert False
         self.model.eval()
-        print("[Admissioner] Model initialized")
 
         # For plotting the admission decisions for visual inspection
         if self.plot_admission:
@@ -172,7 +189,7 @@ PluginAdmissioner Hook Functions
 
 def init_hook():
     # Set plot_admission to True to enable admission plotting
-    return AdmissionerStats(1810018, plot_admission=False)
+    return AdmissionerStats(1810018, plot_admission=False, backend='lstm')
 
 
 def admit_hook(data, request):
