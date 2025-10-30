@@ -221,6 +221,8 @@ def free_hook(data):
 Simulation Configuration
 
 '''
+assert len(sys.argv) == 3
+trace, wss = sys.argv[1], int(sys.argv[2])
 
 custom_admissioner = lcs.PluginAdmissioner(
     "TestModel",
@@ -231,11 +233,11 @@ custom_admissioner = lcs.PluginAdmissioner(
     free_hook,
 )
 cache = lcs.LRU(
-    cache_size=int(1414478848 * 0.25),
+    cache_size=int(wss * 0.25),
     admissioner=custom_admissioner
 )
 
-URI = "s3://cache-datasets/cache_dataset_oracleGeneral/2020_alibabaBlock/100K/alibabaBlock_965.oracleGeneral.zst"
+URI = f"s3://cache-datasets/cache_dataset_oracleGeneral/2020_alibabaBlock/{trace}.oracleGeneral.zst"
 reader = lcs.TraceReader(
     trace=URI,
     trace_type=lcs.TraceType.ORACLE_GENERAL_TRACE,
