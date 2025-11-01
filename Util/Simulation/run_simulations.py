@@ -10,14 +10,14 @@ import os
 
 '''
 
-These functions will specify how we create the LRU caches for running our
-baselines.
+These functions will specify how we create the caches for running our
+baselines and comparative studies.
 
 '''
 
 
 def s3fifo_no_admissioner(cache_size: int):
-    return lcs.LRU(cache_size=cache_size)
+    return lcs.S3FIFO(cache_size=cache_size)
 
 
 def adapt_size_admissioner(cache_size: int):
