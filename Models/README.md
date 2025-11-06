@@ -1,5 +1,5 @@
 ## Trained Model Weights
-You will notice two different naming schemes
+All models were pushed using Git-LFS. You will notice two different naming schemes:
 1. `{lstm,gru}_model_perliminary.pth` - Are our first initial round of models
 2. `{lstm,gru}_model.pth` - Are our final trained models
 
