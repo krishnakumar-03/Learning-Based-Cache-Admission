@@ -86,9 +86,9 @@ class AdmissionerStats:
                  plot_admission=False,
                  backend='lstm'):
         device_str = "cuda" if torch.cuda.is_available() else "cpu"
+        self.obj_sum, self.total_reqs, self.admits = 0, 0, 0
         self.device = torch.device(device_str)
         self.plot_admission = plot_admission
-        self.total_reqs, self.admits = 0, 0
 
         # Model setup
         if backend == 'lstm':
@@ -218,7 +218,11 @@ class AdmissionerStats:
         return obj_seq_t, scalar_seq_t
 
     # Model inference of 'reuse_score' to perform admission
-    def predict(self, obj_id, obj_size, stochastic=True, alpha=3.0, beta=0.1):
+    def predict(self, obj_id, obj_size,
+                alpha=100.0, beta=0.2):
+        thresh = 1 / np.log1p(self.obj_sum / self.total_reqs)
+        thresh = thresh - beta  # Introduce tolerance
+
         obj_seq_t, scalar_seq_t = self.build_features(obj_id, obj_size)
         with torch.no_grad():
             if hasattr(self, 'model'):
@@ -227,8 +231,8 @@ class AdmissionerStats:
                 y_pred = np.mean([
                     model(obj_seq_t, scalar_seq_t).item()
                     for model in self.weak_models])
-        p_admit = 1 / (1 + math.exp(-alpha * (y_pred - beta)))
-        return p_admit > 0.5 if not stochastic else random.random() < p_admit
+        p_admit = 1 / (1 + math.exp(-alpha * (y_pred - thresh)))
+        return p_admit > 0.5
 
 
 '''
@@ -244,12 +248,13 @@ def init_hook():
 
 
 def admit_hook(data, request):
+    data.obj_sum = data.obj_sum + request.obj_size
+    data.total_reqs = data.total_reqs + 1
     admit = data.predict(request.obj_id, request.obj_size)
     if data.plot_admission:
         data.visual_obj_ids.append(request.obj_id)
         data.visual_admission.append(admit)
     data.admits = data.admits + 1 if admit else data.admits
-    data.total_reqs = data.total_reqs + 1
     return admit
 
 
