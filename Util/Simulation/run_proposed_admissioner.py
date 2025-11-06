@@ -5,10 +5,13 @@ import libcachesim as lcs
 import torch.nn as nn
 import pandas as pd
 import numpy as np
-import random
 import torch
 import math
 import sys
+
+assert len(sys.argv) == 4
+trace, wss = sys.argv[2], int(sys.argv[3])
+cache_size = int(0.25 * wss)
 
 
 '''
@@ -82,6 +85,7 @@ class AdmissionerStats:
 
     def __init__(self,
                  vocab_size,
+                 cache_size,
                  seq_len=32,
                  plot_admission=False,
                  backend='lstm'):
@@ -89,6 +93,7 @@ class AdmissionerStats:
         self.obj_sum, self.total_reqs, self.admits = 0, 0, 0
         self.device = torch.device(device_str)
         self.plot_admission = plot_admission
+        self.cache_size = cache_size
 
         # Model setup
         if backend == 'lstm':
@@ -217,13 +222,17 @@ class AdmissionerStats:
             device=self.device)
         return obj_seq_t, scalar_seq_t
 
+    def _calc_threshold(self):
+        avg_obj_size = self.obj_sum / self.total_reqs       # Unit: bytes
+        reuse_distance = self.cache_size / avg_obj_size     # Unit: requests
+        return 1 / np.log1p(reuse_distance)
+
     # Model inference of 'reuse_score' to perform admission
     def predict(self, obj_id, obj_size,
-                alpha=100.0, beta=0.2):
-        thresh = 1 / np.log1p(self.obj_sum / self.total_reqs)
-        thresh = thresh - beta  # Introduce tolerance
-
+                alpha=100.0, beta=0.0):
         obj_seq_t, scalar_seq_t = self.build_features(obj_id, obj_size)
+        thresh = self._calc_threshold()  # TODO: Tolerance?
+
         with torch.no_grad():
             if hasattr(self, 'model'):
                 y_pred = self.model(obj_seq_t, scalar_seq_t).item()
@@ -244,7 +253,11 @@ PluginAdmissioner Hook Functions
 
 def init_hook():
     # Set plot_admission to True to enable admission plotting
-    return AdmissionerStats(1810018, plot_admission=False, backend=sys.argv[1])
+    return AdmissionerStats(
+        1810018,                # Vocab size
+        cache_size,             # Cache size
+        plot_admission=True,
+        backend=sys.argv[1])    # Backing model
 
 
 def admit_hook(data, request):
@@ -297,9 +310,6 @@ def free_hook(data):
 Simulation Configuration
 
 '''
-assert len(sys.argv) == 4
-trace, wss = sys.argv[2], int(sys.argv[3])
-
 custom_admissioner = lcs.PluginAdmissioner(
     "TestModel",
     init_hook,
@@ -309,7 +319,7 @@ custom_admissioner = lcs.PluginAdmissioner(
     free_hook,
 )
 cache = lcs.LRU(
-    cache_size=int(wss * 0.25),
+    cache_size=cache_size,
     admissioner=custom_admissioner
 )
 
