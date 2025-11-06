@@ -62,7 +62,6 @@ class CacheDataset(Dataset):
         # Other scalar features (all padded to seq_len)
         seq_size = [0.0] * pad + [math.log1p(s) / 20.0 for s in self.size[start:end]]
         seq_tsl = [0.0] * pad + [math.log1p(t) / 10.0 for t in self.time_since_last_access[start:end]]
-        # clamp high values
         seq_freq = [0.0] * pad + [min(f, 1.0) for f in self.access_frequency[start:end]]
         seq_tsb = [0.0] * pad + [math.log1p(b) / 10.0 for b in self.time_since_last_bucket_access[start:end]]
 

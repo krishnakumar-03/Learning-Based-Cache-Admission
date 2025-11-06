@@ -117,6 +117,9 @@ class AdmissionerStats:
         self.access_count = defaultdict(int)  # obj_id -> number of accesses
         self.total_accesses = 0
 
+        # Bucket-level spatial locality tracking bkt_id -> last timestamp
+        self.last_bucket_access_time = defaultdict(int)
+
         # Rolling sequences (for each object)
         self.obj_seq = defaultdict(lambda: deque(maxlen=self.seq_len))
         self.scalar_seq = defaultdict(lambda: deque(maxlen=self.seq_len))
@@ -125,7 +128,7 @@ class AdmissionerStats:
         model = SimpleLSTM(vocab_size=vocab_size,
                            embed_dim=32,
                            hidden=64,
-                           num_scalar_features=4)
+                           num_scalar_features=5)
         model.load_state_dict(torch.load("lstm_model.pth",
                                          map_location="cpu"))
         return model
@@ -134,13 +137,18 @@ class AdmissionerStats:
         model = SimpleGRU(vocab_size=vocab_size,
                           embed_dim=32,
                           hidden=64,
-                          num_scalar_features=4)
+                          num_scalar_features=5)
         model.load_state_dict(torch.load("gru_model.pth",
                                          map_location="cpu"))
         return model
 
     def _log_norm(self, x, scale):
         return math.log1p(x) / scale
+
+    def _get_bucket_id(self, obj_id):
+        # We will always assume 16MB, which is appropriate for block caches
+        bucket_size = (1024 ** 2) * 8  # 16 MB
+        return obj_id & ~(bucket_size - 1)
 
     def _build_features(self, obj_id, obj_size):
         """
@@ -157,6 +165,13 @@ class AdmissionerStats:
         time_since_last = now - last_ts if last_ts != now else 0
         self.last_access_time[obj_id] = now
 
+        # Compute bucket-level recency (spatial locality)
+        bkt_id = self._get_bucket_id(obj_id)
+        last_bkt_ts = self.last_bucket_access_time(bkt_id, now)
+        time_since_last_bkt_access = (
+            now - last_bkt_ts) if last_bkt_ts != now else 0
+        self.last_bucket_access_time[bkt_id] = now
+
         # Compute access frequency
         freq = self.access_count[obj_id] / self.total_accesses
 
@@ -168,10 +183,11 @@ class AdmissionerStats:
         size_norm = self._log_norm(obj_size, 20.0)
         tsl_norm = self._log_norm(time_since_last, 10.0)
         freq_norm = min(freq, 1.0)
+        tsb_norm = self._log_norm(time_since_last_bkt_access, 10.0)
 
         # Append to object’s sequence buffers
-        scalar_vec = [delta_t_norm, size_norm, tsl_norm, freq_norm]
-        self.obj_seq[obj_id].append(obj_id % self.vocab_size)
+        scalar_vec = [delta_t_norm, size_norm, tsl_norm, freq_norm, tsb_norm]
+        self.obj_seq[obj_id].append(obj_id % self.vocab_size)  # Hacky
         self.scalar_seq[obj_id].append(scalar_vec)
 
         # Pad sequences to seq_len
@@ -287,5 +303,6 @@ reader = lcs.TraceReader(
     reader_init_params=lcs.ReaderInitParam(ignore_obj_size=False),
 )
 req_miss_ratio, byte_miss_ratio = cache.process_trace(reader)
-print(f"Request miss ratio: {req_miss_ratio:.4f}, Byte miss ratio: {byte_miss_ratio:.4f}")
+print(f"Request miss ratio: {
+      req_miss_ratio:.4f}, Byte miss ratio: {byte_miss_ratio:.4f}")
 del cache
