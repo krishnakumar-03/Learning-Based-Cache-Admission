@@ -254,7 +254,7 @@ def admit_hook(data, request):
 
 
 def clone_hook():
-    pass
+    assert False  # Not needed
 
 
 def update_hook(data, request, cs):
