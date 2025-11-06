@@ -1,3 +1,4 @@
 lstm_model_perliminary.pth filter=lfs diff=lfs merge=lfs -text
 gru_model_perliminary.pth filter=lfs diff=lfs merge=lfs -text
 lstm_model.pth filter=lfs diff=lfs merge=lfs -text
+gru_model.pth filter=lfs diff=lfs merge=lfs -text
