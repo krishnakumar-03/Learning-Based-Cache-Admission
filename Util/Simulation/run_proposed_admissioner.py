@@ -4,6 +4,8 @@ import matplotlib.pyplot as plt
 import libcachesim as lcs
 import torch.nn as nn
 import pandas as pd
+import numpy as np
+import random
 import torch
 import math
 import sys
@@ -22,7 +24,7 @@ class SimpleGRU(nn.Module):
                  vocab_size,
                  embed_dim=32,
                  hidden=64,
-                 num_scalar_features=4,
+                 num_scalar_features=5,
                  dropout=0.2):
         super(SimpleGRU, self).__init__()
         self.embed = nn.Embedding(vocab_size + 1,
@@ -30,7 +32,7 @@ class SimpleGRU(nn.Module):
                                   padding_idx=0)
         self.gru = nn.GRU(embed_dim + num_scalar_features,
                           hidden,
-                          num_layers=1,
+                          num_layers=3,
                           batch_first=True)
         self.dropout = nn.Dropout(dropout)
         self.fc = nn.Linear(hidden, 1)
@@ -50,14 +52,14 @@ class SimpleLSTM(nn.Module):
                  vocab_size,
                  embed_dim=32,
                  hidden=64,
-                 num_scalar_features=4):
+                 num_scalar_features=5):
         super().__init__()
         self.embed = nn.Embedding(vocab_size + 1,
                                   embed_dim,
                                   padding_idx=0)
         self.lstm = nn.LSTM(embed_dim + num_scalar_features,
                             hidden,
-                            num_layers=1,
+                            num_layers=3,
                             batch_first=True)
         self.fc = nn.Linear(hidden, 1)
 
@@ -83,7 +85,10 @@ class AdmissionerStats:
                  seq_len=32,
                  plot_admission=False,
                  backend='lstm'):
+        device_str = "cuda" if torch.cuda.is_available() else "cpu"
+        self.device = torch.device(device_str)
         self.plot_admission = plot_admission
+        self.total_reqs, self.admits = 0, 0
 
         # Model setup
         if backend == 'lstm':
@@ -100,6 +105,7 @@ class AdmissionerStats:
             for model in self.weak_models:
                 model.eval()
         else:  # Model not implemented
+            print(f'Backend "{backend}" not supported')
             assert False
 
         # For plotting the admission decisions for visual inspection
@@ -130,7 +136,8 @@ class AdmissionerStats:
                            hidden=64,
                            num_scalar_features=5)
         model.load_state_dict(torch.load("lstm_model.pth",
-                                         map_location="cpu"))
+                                         map_location=self.device))
+        model.to(self.device)
         return model
 
     def _make_gru(self, vocab_size):
@@ -139,7 +146,8 @@ class AdmissionerStats:
                           hidden=64,
                           num_scalar_features=5)
         model.load_state_dict(torch.load("gru_model.pth",
-                                         map_location="cpu"))
+                                         map_location=self.device))
+        model.to(self.device)
         return model
 
     def _log_norm(self, x, scale):
@@ -150,7 +158,7 @@ class AdmissionerStats:
         bucket_size = (1024 ** 2) * 8  # 16 MB
         return obj_id & ~(bucket_size - 1)
 
-    def _build_features(self, obj_id, obj_size):
+    def build_features(self, obj_id, obj_size):
         """
         Update feature state for given object, and produce
         (seq_ids, scalar_seq_tensor) exactly as in training.
@@ -167,7 +175,7 @@ class AdmissionerStats:
 
         # Compute bucket-level recency (spatial locality)
         bkt_id = self._get_bucket_id(obj_id)
-        last_bkt_ts = self.last_bucket_access_time(bkt_id, now)
+        last_bkt_ts = self.last_bucket_access_time.get(bkt_id, now)
         time_since_last_bkt_access = (
             now - last_bkt_ts) if last_bkt_ts != now else 0
         self.last_bucket_access_time[bkt_id] = now
@@ -196,31 +204,31 @@ class AdmissionerStats:
         pad_len = self.seq_len - len(obj_ids)
         if pad_len > 0:
             obj_ids = [0] * pad_len + obj_ids
-            scalars = [[0.0] * 4] * pad_len + scalars
+            scalars = [[0.0] * 5] * pad_len + scalars
 
         # Convert to tensors
-        obj_seq_t = torch.tensor([obj_ids], dtype=torch.long)
-        scalar_seq_t = torch.tensor([scalars], dtype=torch.float32)
+        obj_seq_t = torch.tensor(
+            [obj_ids],
+            dtype=torch.long,
+            device=self.device)
+        scalar_seq_t = torch.tensor(
+            [scalars],
+            dtype=torch.float32,
+            device=self.device)
         return obj_seq_t, scalar_seq_t
 
-    # Model inference of 'reuse_score'
-    def predict(self, obj_id, obj_size):
-        obj_seq_t, scalar_seq_t = self._build_features(obj_id, obj_size)
-        if hasattr(self, 'model'):
-            with torch.no_grad():
+    # Model inference of 'reuse_score' to perform admission
+    def predict(self, obj_id, obj_size, stochastic=True, alpha=3.0, beta=0.1):
+        obj_seq_t, scalar_seq_t = self.build_features(obj_id, obj_size)
+        with torch.no_grad():
+            if hasattr(self, 'model'):
                 y_pred = self.model(obj_seq_t, scalar_seq_t).item()
-            return y_pred > 0.01  # TODO: Configurable threshold
-
-        # Ensemble methods
-        vote_yes_count = 0
-        for model in self.weak_models:
-            with torch.no_grad():
-                y_pred = model(obj_seq_t, scalar_seq_t).item()
-            if y_pred > 0.01:  # TODO: Configurable threshold
-                vote_yes_count = vote_yes_count + 1
-
-        # Majority vote scheme, never admit when tie
-        return vote_yes_count / len(self.weak_models) > 0.5
+            else:  # Ensemble configuration
+                y_pred = np.mean([
+                    model(obj_seq_t, scalar_seq_t).item()
+                    for model in self.weak_models])
+        p_admit = 1 / (1 + math.exp(-alpha * (y_pred - beta)))
+        return p_admit > 0.5 if not stochastic else random.random() < p_admit
 
 
 '''
@@ -232,7 +240,7 @@ PluginAdmissioner Hook Functions
 
 def init_hook():
     # Set plot_admission to True to enable admission plotting
-    return AdmissionerStats(1810018, plot_admission=False, backend='lstm')
+    return AdmissionerStats(1810018, plot_admission=False, backend=sys.argv[1])
 
 
 def admit_hook(data, request):
@@ -240,6 +248,8 @@ def admit_hook(data, request):
     if data.plot_admission:
         data.visual_obj_ids.append(request.obj_id)
         data.visual_admission.append(admit)
+    data.admits = data.admits + 1 if admit else data.admits
+    data.total_reqs = data.total_reqs + 1
     return admit
 
 
@@ -248,31 +258,33 @@ def clone_hook():
 
 
 def update_hook(data, request, cs):
-    pass
+    # Update feature dataset - TODO: not sure if we should do model inference
+    data.build_features(request.obj_id, request.obj_size)
 
 
 def free_hook(data):
-    if not data.plot_admission:
-        return
+    if data.plot_admission:
+        df = pd.DataFrame({
+            'Timestamp': list(range(len(data.visual_obj_ids))),
+            'Obj_ID': data.visual_obj_ids,
+            'Admitted': data.visual_admission,
+        })
+        not_admitted = df[df['Admitted'] == False]
+        admitted = df[df['Admitted'] == True]
 
-    df = pd.DataFrame({
-        'Timestamp': list(range(len(data.visual_obj_ids))),
-        'Obj_ID': data.visual_obj_ids,
-        'Admitted': data.visual_admission,
-    })
-    not_admitted = df[df['Admitted'] == False]
-    admitted = df[df['Admitted'] == True]
+        plt.figure(figsize=(20, 10))
+        plt.scatter(not_admitted['Timestamp'],
+                    not_admitted['Obj_ID'],
+                    color='red',
+                    s=0.01)
+        plt.scatter(admitted['Timestamp'],
+                    admitted['Obj_ID'],
+                    color='green',
+                    s=0.01)
+        plt.savefig('admission_patterns.png')
 
-    plt.figure(figsize=(20, 10))
-    plt.scatter(not_admitted['Timestamp'],
-                not_admitted['Obj_ID'],
-                color='red',
-                s=0.01)
-    plt.scatter(admitted['Timestamp'],
-                admitted['Obj_ID'],
-                color='green',
-                s=0.01)
-    plt.savefig('admission_patterns.png')
+    # Log to stderr so we can dump it in a seperate log
+    print(f'Admit Ratio: {data.admits / data.total_reqs}', file=sys.stderr)
 
 
 '''
@@ -280,8 +292,8 @@ def free_hook(data):
 Simulation Configuration
 
 '''
-assert len(sys.argv) == 3
-trace, wss = sys.argv[1], int(sys.argv[2])
+assert len(sys.argv) == 4
+trace, wss = sys.argv[2], int(sys.argv[3])
 
 custom_admissioner = lcs.PluginAdmissioner(
     "TestModel",
@@ -303,6 +315,5 @@ reader = lcs.TraceReader(
     reader_init_params=lcs.ReaderInitParam(ignore_obj_size=False),
 )
 req_miss_ratio, byte_miss_ratio = cache.process_trace(reader)
-print(f"Request miss ratio: {
-      req_miss_ratio:.4f}, Byte miss ratio: {byte_miss_ratio:.4f}")
+print(f"Request miss ratio: {req_miss_ratio}, Byte miss ratio: {byte_miss_ratio:}")
 del cache
