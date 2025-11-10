@@ -1,59 +1,36 @@
-## Important Links
-- **Project Proposal:** https://docs.google.com/document/d/1jGBTGhp9q1LW1UyG7WfaMTZnzMOXj7YVdGABN1Pm-FQ/edit?usp=sharing
-- **Brainstorming on Features:** https://docs.google.com/document/d/1oDIsYJ_O0KcOrfOdC89fDHDSuB1i_ul9BOANJazhvLo/edit?usp=sharing
-- **Trace Metadata:** https://docs.google.com/spreadsheets/d/1vTeg8CQkSSsSESX5zmix1TguPxv2IgdwZRLIbQ9xIX0/edit?usp=sharing
+## Learning Based Cache Admission
+This repo provides tools and models which we used to experiment with applying supervised learning to cache admission. Providing a simple **yes/no** binary label for cache admission highly depends on cache state, hence this work instead aims to transform an online caching problem into an offline caching problem by predicting some label which represents the next access time of a piece of data. This project performed as a course project towards the completion of the Statistical Machine Learning (CSE-575) course at Arizona State University.
 
-## Results
-- **2020_AlibabaBlock Baselines:** https://docs.google.com/spreadsheets/d/19YMCBqDIXeMPaY8rJw-jv33nArbxubzd8_FcCAcBNqY/edit?usp=sharing 
-- **2020_TencentBlock Baselines:** https://docs.google.com/spreadsheets/d/1EV-hUKT5OSepueJBeos8KpbKFcTyfVKC6oieBcZ8OHY/edit?usp=sharing
+### Methodology Overview
+We use existing cache datasets and python bindings to [libCacheSim](https://github.com/cacheMon/libCacheSim-python) to perform model inference during each cache miss. We train two models using LSTM and GRU as base models, based on the following features/labels:
 
-## Background Information
+| | Name | Description |
+| --- | --- | --- |
+| Feature | ObjectID | Unique object identifier |
+| Feature | ObjectSize | Object size in bytes |
+| Feature | TimeSinceLastAccess | Logical time since last data access |
+| Feature | AccessFrequency | Object access frequency over a window of time |
+| Label | ReuseScore | $1 / {\log({\text{NextAccessTime}})}$ |
 
-##### Caching Basics
-- [Performance Metrics](https://www.designgurus.io/course-play/grokking-system-design-fundamentals/doc/cache-performance-metrics)
-    - Just bare bones basics about what makes a cache performant
-    - Worry less about latencies, we can ignore this because all experiments will be simulated
+The predicted label is then used alongside a threshold to determine if the data should be admitted or not.
 
-##### Cache Admission
-For all of these links, I would worry less about the details of their proposed design at first, and focus more on the background info discussed revolving around admission algorithms and why they help.
-- [TinyLFU](https://medium.com/@gati.sahu/tinylfu-smarter-cache-admission-for-modern-systems-409328980dd3) - an existing proposed Cache Admission algorithm
-    - It is short, whole thing is worth a skim.
-    - There is also a full publication [here](https://arxiv.org/abs/1512.00727) if you want to read more about their design.
-- [Filter](https://github.com/AlexSutila/CSE575-Group-Project/blob/main/Papers/filter.pdf) - an existing proposed Cache Admission algorithm
-    - Abstract, introduction, section 3.3, and the entirety of section 4 are worth reading.
-- [TinyCache](https://github.com/AlexSutila/CSE575-Group-Project/blob/main/Papers/tiny-cache.pdf) - an existing proposed Cache Admission algorithm
-    - It is also relatively short, but probably a tricker read.
+### Results Summary
+We compare our individual models, integrated with libCacheSim as admission policies, against existing admission policies and related works which also perform cache admission or early eviction strategies. The difference in performance between each solution and an optimal solution (assume cache size equivalent 100% WSS, achieving minimum possible miss ratio) is depicted in the bar plots shown below:
+- **Note:** A smaller bar is more desirable, indicating the solution is closer to maximum achievable miss ratio
 
-Biggest take-aways should be:
-1. That **cache misses** cause **replacement/eviction algorithms** to run to make room for the new data (we can probably assume LRU for the entirety of this project to keep things simply)
-2. That the data brought into the cache by a **cache miss** might not actually be data worth keeping (hence why we want a binary classifier to decide if the cache should ignore "bad" data)
+**Comparison against simple admission schemes:**
 
-## Relevant Libraries
+- <img width="556" height="328" alt="image" src="https://github.com/user-attachments/assets/76c0b57d-6f15-41d6-9406-9c917ba7b452" />
 
-### Simulation
-There are three noteworthy repositories:
-1. [LibCacheSim](https://github.com/1a1a11a/libCacheSim)
-    - is the main repository which will drive simulations
-    - it is worth noting that this simulator **does** support simulating cache admission algorithms
-    - you do not need to know this codebase and we will likely not work with it directly
-2. [LibCacheSim-Python](https://github.com/cacheMon/libCacheSim-python)
-    - is the official python binding which can be used to run simulations conveniently using Python, using LibCacheSim as a backend
-    - it is worth looking at their examples in this codebase, as they are relatively simple and show you how to run basic simulations
-    - although this is what we will use to interface with LibCacheSim, it does not have bindings for LibCacheSim's admission algorithms
-3. [LibCacheSim-Python-Fork](https://github.com/AlexSutila/libCacheSim-python) **(MOST IMPORTANT AS OF NOW)**
-    - this is literally just a fork of LibCacheSim-Python, but implements bindings allowing us to run simulations with LibCacheSim's existing cache admission algorithms
-    - it also includes support for creating custom admission policies, which is what we will need - a custom admission policy is where our inference with the binary classifier will be performed
-    - we can use this directly for our project as it adheres to the requirements we need from a Python binding of LibCacheSim
+**Comparison against SOTA admission and early eviction strategies:**
 
-The third repository is the repository which will hold the most significance for our use case, the docs can be found here: https://cachemon.github.io/libCacheSim-python/examples/plugins/
+- <img width="579" height="325" alt="image" src="https://github.com/user-attachments/assets/74c83827-fc4d-4927-a5f4-6dbd23fcd206" />
 
-#### Dependencies
-For linux:
-1. cmake
-2. python3
-3. g++ is necessary for compiling the backend LibCacheSim repository
-4. pybind11 (this is both a python package, and a seperate linux package)
 
-### DataSets
-1. [cache_dataset](https://github.com/cacheMon/cache_dataset)
-    - A large list of already parsed traces, all in the same format supported by the python binding described up above
+### Repository Structure
+| Directory | Content Description |
+| -- | -- |
+| Models | Contains trained model weights |
+| Util | Contains our Jupyter notebooks which we use to explore datasets, features, and also our training loops |
+| Util/Simulation | Contains our scripts for running simulations in bulk, both existing solutions and our solutions |
+| Visuals | Contains simple scripts which we use to generate visual aids for writing |
