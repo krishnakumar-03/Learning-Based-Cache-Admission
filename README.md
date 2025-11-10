@@ -32,5 +32,6 @@ We compare our individual models, integrated with libCacheSim as admission polic
 | -- | -- |
 | Models | Contains trained model weights |
 | Util | Contains our Jupyter notebooks which we use to explore datasets, features, and also our training loops |
+| Util/Parse | Parsing utilities for pulling and parsing oracleGeneral format traces into convenient pd.DataFrame and CSV formats | 
 | Util/Simulation | Contains our scripts for running simulations in bulk, both existing solutions and our solutions |
 | Visuals | Contains simple scripts which we use to generate visual aids for writing |
